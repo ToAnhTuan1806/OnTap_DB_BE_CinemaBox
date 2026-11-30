@@ -11,6 +11,10 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import vn.rikkei.cinemabox.customer.DuplicateEmailException;
+
 /**
  * Xử lý lỗi tập trung: chuyển exception thành ApiError.
  * Muốn thêm loại lỗi mới: thêm một phương thức @ExceptionHandler và gọi build(...).
@@ -47,5 +51,57 @@ public class GlobalExceptionHandler {
                                              HttpServletRequest req, List<ApiError.FieldViolation> details) {
         ApiError body = ApiError.of(status.value(), error, message, req.getRequestURI(), details);
         return ResponseEntity.status(status).body(body);
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<ApiError> handleValidation(
+            MethodArgumentNotValidException ex,
+            HttpServletRequest req
+    ) {
+        List<ApiError.FieldViolation> details =
+                ex.getBindingResult()
+                        .getFieldErrors()
+                        .stream()
+                        .map(error -> new ApiError.FieldViolation(
+                                error.getField(),
+                                error.getDefaultMessage()
+                        ))
+                        .toList();
+
+        return build(
+                HttpStatus.BAD_REQUEST,
+                "VALIDATION_FAILED",
+                "Dữ liệu đầu vào không hợp lệ",
+                req,
+                details
+        );
+    }
+
+    @ExceptionHandler(DuplicateEmailException.class)
+    public ResponseEntity<ApiError> handleDuplicateEmail(
+            DuplicateEmailException ex,
+            HttpServletRequest req
+    ) {
+        return build(
+                HttpStatus.CONFLICT,
+                "CONFLICT",
+                ex.getMessage(),
+                req,
+                List.of()
+        );
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiError> handleInvalidJson(
+            HttpMessageNotReadableException ex,
+            HttpServletRequest req
+    ) {
+        return build(
+                HttpStatus.BAD_REQUEST,
+                "BAD_REQUEST",
+                "JSON không hợp lệ",
+                req,
+                List.of()
+        );
     }
 }
